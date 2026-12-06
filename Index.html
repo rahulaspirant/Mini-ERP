@@ -1,0 +1,505 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mini ERP - Phase 1</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1f2933; --muted:#6b7280;
+    --line:#e4e7eb; --brand:#2b6cb0; --brand-d:#1e4e7c; --ok:#2f855a; --warn:#c05621;
+    --danger:#c53030; --soft:#edf2f7;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    background:var(--bg);color:var(--ink);font-size:15px;line-height:1.45}
+  .wrap{max-width:1080px;margin:0 auto;padding:14px}
+  header.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 14px;
+    background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  header.top h1{font-size:clamp(1.05rem,3vw,1.4rem);margin:0}
+  .tabs{display:flex;gap:6px;margin-left:auto}
+  .tab{padding:8px 14px;border:1px solid var(--line);background:var(--soft);border-radius:8px;
+    cursor:pointer;font-weight:600;color:var(--muted)}
+  .tab.active{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+  .card h2{margin:0 0 10px;font-size:clamp(1rem,2.5vw,1.2rem)}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  @media (max-width:640px){.grid2{grid-template-columns:1fr}}
+  label{display:block;font-weight:600;margin:6px 0 3px;color:var(--ink)}
+  input,select{width:100%;padding:8px 9px;border:1px solid var(--line);border-radius:6px;font:inherit;background:#fff}
+  input:focus,select:focus{outline:2px solid var(--brand);outline-offset:-1px}
+  .btn{padding:8px 13px;border:1px solid var(--line);border-radius:7px;background:var(--soft);
+    cursor:pointer;font-weight:600;color:var(--ink)}
+  .btn:hover{background:#e2e8f0}
+  .btn.primary{background:var(--brand);color:#fff;border-color:var(--brand)}
+  .btn.primary:hover{background:var(--brand-d)}
+  .btn.danger{background:var(--danger);color:#fff;border-color:var(--danger)}
+  .btn.small{padding:5px 9px;font-size:13px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .table-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+  table{width:100%;border-collapse:collapse;min-width:520px}
+  th,td{padding:8px 9px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  th{background:var(--soft);font-weight:700;font-size:13px;color:var(--muted)}
+  tr:last-child td{border-bottom:0}
+  .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700}
+  .pill.Open{background:#ebf8ff;color:#2b6cb0}
+  .pill.Approved{background:#f0fff4;color:#2f855a}
+  .pill.Completed{background:#e9d8fd;color:#553c9a}
+  .pill.Cancelled{background:#fed7d7;color:#9b2c2c}
+  .line-actions{display:flex;gap:6px;flex-wrap:wrap}
+  .tot{display:flex;justify-content:space-between;align-items:center;margin-top:12px;
+    padding:10px 12px;background:var(--soft);border-radius:8px;font-weight:700}
+  .tot span b{font-size:18px}
+  .status{margin:8px 0;padding:8px 11px;border-radius:6px;display:none}
+  .status.err{background:#fed7d7;color:#9b2c2c;display:block}
+  .status.ok{background:#f0fff4;color:#2f855a;display:block}
+  .muted{color:var(--muted);font-size:13px}
+  .modal{position:fixed;inset:0;background:rgba(31,41,51,.55);display:none;align-items:flex-start;
+    justify-content:center;padding:18px;z-index:20;overflow:auto}
+  .modal.open{display:flex}
+  .modal .box{background:#fff;border-radius:12px;max-width:680px;width:100%;padding:16px;
+    box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  .modal h3{margin:0 0 8px;font-size:1.1rem}
+  .dl{display:grid;grid-template-columns:120px 1fr;gap:4px 10px;margin:8px 0 12px;font-size:14px}
+  .dl dt{color:var(--muted);font-weight:600}
+  .x{float:right;cursor:pointer;font-size:20px;color:var(--muted);line-height:1;background:none;border:none}
+  .hist{margin-top:10px}
+  .hist li{list-style:none;padding:5px 0;border-bottom:1px dashed var(--line);font-size:13px}
+  .hidden{display:none!important}
+  .row-mini{display:flex;gap:8px;align-items:center}
+  .row-mini input,.row-mini select{flex:1}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Mini ERP - Phase 1</h1>
+  <div class="tabs">
+    <div class="tab active" data-tab="sales">Sales</div>
+    <div class="tab" data-tab="purchase">Purchase</div>
+  </div>
+</header>
+
+<div class="wrap">
+
+  <!-- ============ SALES ============ -->
+  <section id="sales">
+    <div class="card">
+      <h2>New Sales Order</h2>
+      <div id="salesStatus" class="status"></div>
+      <div class="grid2">
+        <div>
+          <label for="salesCustomer">Customer *</label>
+          <select id="salesCustomer"><option value="">Loading...</option></select>
+        </div>
+        <div>
+          <label for="salesDate">Order Date</label>
+          <input type="date" id="salesDate">
+        </div>
+      </div>
+      <label style="margin-top:10px">Item Lines</label>
+      <div class="table-scroll">
+        <table id="salesLinesTable">
+          <thead><tr>
+            <th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="line-actions" style="margin:8px 0">
+        <button class="btn small" id="salesAddLine">+ Add line</button>
+      </div>
+      <div class="tot"><span>Total</span><span><b id="salesTotal">0.00</b></span></div>
+      <div class="line-actions" style="margin-top:10px;justify-content:flex-end">
+        <button class="btn" id="salesClear">Clear</button>
+        <button class="btn primary" id="salesSubmit">Create Sales Order</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Sales Order Register</h2>
+      <div class="line-actions" style="margin-bottom:8px">
+        <button class="btn small" id="salesRefresh">Refresh</button>
+        <span class="muted" id="salesCount"></span>
+      </div>
+      <div class="table-scroll">
+        <table id="salesRegister">
+          <thead><tr>
+            <th>Order ID</th><th>Date</th><th>Customer</th><th>Total</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PURCHASE ============ -->
+  <section id="purchase" class="hidden">
+    <div class="card">
+      <h2>New Purchase Order</h2>
+      <div id="purchaseStatus" class="status"></div>
+      <div class="grid2">
+        <div>
+          <label for="purchaseSupplier">Supplier *</label>
+          <select id="purchaseSupplier"><option value="">Loading...</option></select>
+        </div>
+        <div>
+          <label for="purchaseDate">Order Date</label>
+          <input type="date" id="purchaseDate">
+        </div>
+      </div>
+      <label style="margin-top:10px">Item Lines</label>
+      <div class="table-scroll">
+        <table id="purchaseLinesTable">
+          <thead><tr>
+            <th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th><th></th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <div class="line-actions" style="margin:8px 0">
+        <button class="btn small" id="purchaseAddLine">+ Add line</button>
+      </div>
+      <div class="tot"><span>Total</span><span><b id="purchaseTotal">0.00</b></span></div>
+      <div class="line-actions" style="margin-top:10px;justify-content:flex-end">
+        <button class="btn" id="purchaseClear">Clear</button>
+        <button class="btn primary" id="purchaseSubmit">Create Purchase Order</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Purchase Order Register</h2>
+      <div class="line-actions" style="margin-bottom:8px">
+        <button class="btn small" id="purchaseRefresh">Refresh</button>
+        <span class="muted" id="purchaseCount"></span>
+      </div>
+      <div class="table-scroll">
+        <table id="purchaseRegister">
+          <thead><tr>
+            <th>Order ID</th><th>Date</th><th>Supplier</th><th>Total</th><th>Status</th><th>Actions</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- Details modal -->
+<div class="modal" id="modal">
+  <div class="box">
+    <button class="x" id="modalClose">&times;</button>
+    <h3 id="modalTitle">Order Detail</h3>
+    <div id="modalBody"></div>
+  </div>
+</div>
+
+<script>
+/* ===== google.script.run promise wrapper + contract ===== */
+function run(fnName, args){
+  return new Promise(function(resolve, reject){
+    google.script.run
+      .withSuccessHandler(resolve)
+      .withFailureHandler(reject)
+      [fnName](args);
+  });
+}
+/* NOTE on the contract: every server function below takes a SINGLE argument
+   (object or string) so it maps cleanly to google.script.run's single-payload model.
+   Server functions called from this page:
+     getActiveCustomers()        -> []
+     getActiveSuppliers()        -> []
+     getActiveItems()            -> []
+     createSalesOrder(payload)   payload: {requestId, partyId, orderDate?, items:[{itemId,quantity,rate}]}
+     getSalesOrders()            -> [{orderId,orderDate,customerId,customerName,orderTotal,status,createdAt}]
+     getSalesOrder(orderId)      -> {ok, order:{...}, items:[...], history:[...]}
+     updateSalesOrderStatus({orderId,newStatus})
+     cancelSalesOrder(orderId)
+     createPurchaseOrder(payload)
+     getPurchaseOrders()
+     getPurchaseOrder(orderId)
+     updatePurchaseOrderStatus({orderId,newStatus})
+     cancelPurchaseOrder(orderId)
+*/
+
+var STATE = { customers:[], suppliers:[], items:[] };
+
+function uuid(){
+  try { return (crypto.randomUUID && crypto.randomUUID()) || (crypto.getRandomValues &&
+    (''+[1e7]+-1e3+-4e3+-8e3+-1e11).replace(/[018]/g,function(c){
+      c=Number(c); var r=crypto.getRandomValues(new Uint8Array(1))[0]&15, v=c?r:(r&0x3|0x8);
+      return v.toString(16);})); }
+  catch(e){ return 'rid-'+Date.now()+'-'+Math.floor(Math.random()*1e6); }
+}
+
+/* ===== masters ===== */
+function loadMasters(){
+  return Promise.all([run('getActiveCustomers'), run('getActiveSuppliers'), run('getActiveItems')])
+    .then(function(res){
+      STATE.customers = res[0] || [];
+      STATE.suppliers = res[1] || [];
+      STATE.items = res[2] || [];
+      populateSelect('salesCustomer', STATE.customers, 'customerId', 'customerName');
+      populateSelect('purchaseSupplier', STATE.suppliers, 'supplierId', 'supplierName');
+    });
+}
+function populateSelect(id, list, valKey, txtKey){
+  var sel = document.getElementById(id);
+  sel.innerHTML = '<option value="">- select -</option>' +
+    list.map(function(x){ return '<option value="'+esc(x[valKey])+'">'+esc(x[txtKey])+'</option>'; }).join('');
+}
+
+/* ===== tabs ===== */
+function setupTabs(){
+  document.querySelectorAll('.tab').forEach(function(t){
+    t.onclick = function(){
+      document.querySelectorAll('.tab').forEach(function(x){ x.classList.remove('active'); });
+      t.classList.add('active');
+      document.getElementById('sales').classList.add('hidden');
+      document.getElementById('purchase').classList.add('hidden');
+      document.getElementById(t.getAttribute('data-tab')).classList.remove('hidden');
+    };
+  });
+}
+
+/* ===== line editor (shared) ===== */
+function buildLineEditor(prefix){
+  var tbody = document.querySelector('#'+prefix+'LinesTable tbody');
+  var totalEl = document.getElementById(prefix+'Total');
+  function itemOptions(){
+    return STATE.items.map(function(i){
+      return '<option value="'+esc(i.itemId)+'" data-rate="'+num(i.defaultRate)+'">'+
+        esc(i.itemName)+(i.unit?' ('+esc(i.unit)+')':'')+'</option>';
+    }).join('');
+  }
+  function addLine(){
+    var tr = document.createElement('tr');
+    tr.innerHTML =
+      '<td><select class="li-item">'+itemOptions()+'</select></td>'+
+      '<td><input class="li-qty" type="number" min="0" step="any" value="1"></td>'+
+      '<td><input class="li-rate" type="number" min="0" step="any" value="0"></td>'+
+      '<td class="li-amt">0.00</td>'+
+      '<td><button class="btn small danger li-rm">Remove</button></td>';
+    tbody.appendChild(tr);
+    var itemSel = tr.querySelector('.li-item');
+    itemSel.onchange = function(){
+      var opt = itemSel.options[itemSel.selectedIndex];
+      tr.querySelector('.li-rate').value = Number(opt.getAttribute('data-rate')) || 0;
+      recompute(tr);
+    };
+    tr.querySelector('.li-qty').oninput = function(){ recompute(tr); };
+    tr.querySelector('.li-rate').oninput = function(){ recompute(tr); };
+    tr.querySelector('.li-rm').onclick = function(){ tr.remove(); recomputeTotal(); };
+    if (STATE.items[0]) { itemSel.value = STATE.items[0].itemId; itemSel.onchange(); }
+    recomputeTotal();
+  }
+  function recompute(tr){
+    var q = Number(tr.querySelector('.li-qty').value) || 0;
+    var r = Number(tr.querySelector('.li-rate').value) || 0;
+    tr.querySelector('.li-amt').textContent = (Math.round(q*r*100)/100).toFixed(2);
+    recomputeTotal();
+  }
+  function recomputeTotal(){
+    var total = 0;
+    tbody.querySelectorAll('tr').forEach(function(tr){
+      total += Number(tr.querySelector('.li-amt').textContent) || 0;
+    });
+    totalEl.textContent = (Math.round(total*100)/100).toFixed(2);
+  }
+  function collect(){
+    var items = [];
+    tbody.querySelectorAll('tr').forEach(function(tr){
+      var id = tr.querySelector('.li-item').value;
+      if (!id) return;
+      items.push({
+        itemId: id,
+        quantity: Number(tr.querySelector('.li-qty').value),
+        rate: Number(tr.querySelector('.li-rate').value)
+      });
+    });
+    return items;
+  }
+  function clearLines(){ tbody.innerHTML = ''; }
+  return { addLine:addLine, collect:collect, clearLines:clearLines, recomputeTotal:recomputeTotal };
+}
+
+/* ===== per-module controller ===== */
+function buildModule(prefix, partySelId, dateId, statusId, submitId, clearId, addLineId,
+                    createFn, getOrdersFn, getOrderFn, updateFn, cancelFn, partyKey){
+  var editor = buildLineEditor(prefix);
+  var requestId = uuid();            // tied to the current form; reused on retry
+  var busy = false;
+  document.getElementById(addLineId).onclick = editor.addLine;
+  document.getElementById(dateId).valueAsDate = new Date();
+
+  /* setStatus now auto-fades ok/err messages after 4 seconds so the success
+     toast is visible long enough to read, then disappears on its own. */
+  function setStatus(cls, msg){
+    var el = document.getElementById(statusId);
+    el.className = 'status ' + cls;
+    el.textContent = msg;
+    clearTimeout(el._t);
+    if (cls === 'ok' || cls === 'err') {
+      el._t = setTimeout(function(){ el.className = 'status'; el.textContent = ''; }, 4000);
+    }
+  }
+
+  /* clearForm no longer auto-adds a default line and no longer wipes the
+     status message — the caller controls the message so the green success
+     toast stays visible after reset. Total is reset explicitly to 0.00. */
+  function clearForm(){
+    document.getElementById(partySelId).value = '';
+    document.getElementById(dateId).valueAsDate = new Date();
+    editor.clearLines();                 // truly empty lines table — no default row
+    document.getElementById(prefix+'Total').textContent = '0.00';
+    requestId = uuid();                  // fresh id for the next order
+  }
+  document.getElementById(clearId).onclick = function(){
+    clearForm();
+    setStatus('');                       // manual Clear button hides any message
+  };
+
+  document.getElementById(submitId).onclick = function(){
+    if (busy) return; busy = true;
+    var partyId = document.getElementById(partySelId).value;
+    var orderDate = document.getElementById(dateId).value;
+    var items = editor.collect();
+    if (!partyId) { setStatus('err','Please select a '+(partyKey==='customerId'?'customer':'supplier')+'.'); busy=false; return; }
+    if (!items.length) { setStatus('err','Add at least one item line.'); busy=false; return; }
+    var payload = { requestId:requestId, partyId:partyId, orderDate:orderDate, items:items };
+    setStatus('','Submitting...');
+    run(createFn, payload).then(function(r){
+      busy = false;
+      if (r && r.ok){
+        /* Order matters: reset form FIRST, then refresh register, THEN show
+           the success message — otherwise clearForm's old setStatus('') call
+           would wipe the toast before the user ever sees it. */
+        clearForm();
+        refreshRegister();
+        setStatus('ok', (r.duplicate ? 'Duplicate request - returned existing order ' : 'Created order ') +
+          (r.orderId||'') + (r.orderTotal!==undefined?('  Total '+r.orderTotal):''));
+      } else {
+        setStatus('err', (r && r.error) ? r.error : 'Create failed.');
+      }
+    })['catch'](function(e){
+      busy = false;
+      setStatus('err', 'Server error: ' + (e && e.message ? e.message : e));
+    });
+  };
+
+  function refreshRegister(){
+    run(getOrdersFn).then(function(rows){
+      var tb = document.querySelector('#'+prefix+'Register tbody');
+      rows = rows || [];
+      tb.innerHTML = rows.map(function(o){
+        return '<tr>'+
+          '<td><a class="view" data-id="'+esc(o.orderId)+'">'+esc(o.orderId)+'</a></td>'+
+          '<td>'+esc(o.orderDate)+'</td>'+
+          '<td>'+esc(o.customerName||o.supplierName||'')+'</td>'+
+          '<td>'+num(o.orderTotal).toFixed(2)+'</td>'+
+          '<td><span class="pill '+esc(o.status)+'">'+esc(o.status)+'</span></td>'+
+          '<td>'+actionButtons(o)+'</td></tr>';
+      }).join('') || '<tr><td colspan="6" class="muted">No orders yet.</td></tr>';
+      document.getElementById(prefix+'Count').textContent = rows.length+' order(s)';
+      bindActions();
+    })['catch'](function(e){ setStatus('err','Register load failed: '+e); });
+  }
+  function actionButtons(o){
+    var s = o.status, btns = '<button class="btn small view" data-id="'+esc(o.orderId)+'">View</button>';
+    if (s==='Open')      btns += ' <button class="btn small appr" data-id="'+esc(o.orderId)+'">Approve</button>'+
+                               ' <button class="btn small danger cncl" data-id="'+esc(o.orderId)+'">Cancel</button>';
+    else if (s==='Approved') btns += ' <button class="btn small comp" data-id="'+esc(o.orderId)+'">Complete</button>'+
+                               ' <button class="btn small danger cncl" data-id="'+esc(o.orderId)+'">Cancel</button>';
+    return btns;
+  }
+  function bindActions(){
+    document.querySelectorAll('#'+prefix+'Register .view').forEach(function(b){
+      b.onclick = function(){ openDetail(b.getAttribute('data-id')); };
+    });
+    document.querySelectorAll('#'+prefix+'Register .appr').forEach(function(b){
+      b.onclick = function(){ doStatus(b.getAttribute('data-id'),'Approved'); };
+    });
+    document.querySelectorAll('#'+prefix+'Register .comp').forEach(function(b){
+      b.onclick = function(){ doStatus(b.getAttribute('data-id'),'Completed'); };
+    });
+    document.querySelectorAll('#'+prefix+'Register .cncl').forEach(function(b){
+      b.onclick = function(){
+        if (confirm('Cancel this order? The record is preserved with status Cancelled.')){
+          run(cancelFn, b.getAttribute('data-id')).then(function(r){
+            if (r && r.ok) refreshRegister(); else setStatus('err',(r&&r.error)||'Cancel failed.');
+          })['catch'](function(e){ setStatus('err',''+e); });
+        }
+      };
+    });
+  }
+  function doStatus(id, newStatus){
+    run(updateFn, { orderId:id, newStatus:newStatus }).then(function(r){
+      if (r && r.ok) refreshRegister(); else setStatus('err',(r&&r.error)||'Status update failed.');
+    })['catch'](function(e){ setStatus('err',''+e); });
+  }
+  function openDetail(orderId){
+    run(getOrderFn, orderId).then(function(r){
+      if (!r || !r.ok){ setStatus('err',(r&&r.error)||'Not found.'); return; }
+      var o = r.order, items = r.items||[], hist = r.history||[];
+      var partyLbl = (partyKey==='customerId'?'Customer':'Supplier');
+      var partyName = o.customerName || o.supplierName || '';
+      document.getElementById('modalTitle').textContent = 'Order ' + o.orderId;
+      document.getElementById('modalBody').innerHTML =
+        '<div class="dl">'+
+          '<dt>Status</dt><dd><span class="pill '+esc(o.status)+'">'+esc(o.status)+'</span></dd>'+
+          '<dt>'+partyLbl+'</dt><dd>'+esc(partyName)+' ('+esc(o.customerId||o.supplierId||'')+')</dd>'+
+          '<dt>Date</dt><dd>'+esc(o.orderDate)+'</dd>'+
+          '<dt>Created</dt><dd>'+esc(o.createdAt)+'</dd>'+
+          '<dt>Request</dt><dd>'+esc(o.request||'')+'</dd>'+
+          '<dt>Total</dt><dd><b>'+num(o.orderTotal).toFixed(2)+'</b></dd>'+
+        '</div>'+
+        '<div class="table-scroll"><table><thead><tr>'+
+          '<th>Item</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>'+
+          items.map(function(i){
+            return '<tr><td>'+esc(i.itemName||i.itemId)+'</td>'+
+              '<td>'+num(i.quantity)+'</td><td>'+num(i.rate).toFixed(2)+'</td>'+
+              '<td>'+num(i.lineAmount).toFixed(2)+'</td></tr>';
+          }).join('')+'</tbody></table></div>'+
+        '<div class="hist"><strong>Audit history</strong>'+
+          (hist.length?'<ul>'+hist.map(function(h){
+            return '<li>'+esc(h.timestamp)+' &middot; '+esc(h.action)+' &middot; '+esc(h.user)+
+              (h.details?' &mdash; '+esc(h.details):'')+'</li>';
+          }).join('')+'</ul>':'<p class="muted">No history.</p>')+'</div>';
+      document.getElementById('modal').classList.add('open');
+    })['catch'](function(e){ setStatus('err','Detail load failed: '+e); });
+  }
+  return { refreshRegister:refreshRegister, addLine:editor.addLine };
+}
+
+/* ===== helpers ===== */
+function esc(s){ s = (s===null||s===undefined)?'':String(s); return s.replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function num(v){ v = Number(v); return isFinite(v)?v:0; }
+
+/* ===== boot ===== */
+document.getElementById('modalClose').onclick = function(){ document.getElementById('modal').classList.remove('open'); };
+document.getElementById('modal').onclick = function(e){ if (e.target===this) this.classList.remove('open'); };
+
+var salesCtl, purchaseCtl;
+function boot(){
+  setupTabs();
+  loadMasters().then(function(){
+    salesCtl = buildModule('sales','salesCustomer','salesDate','salesStatus','salesSubmit','salesClear','salesAddLine',
+      'createSalesOrder','getSalesOrders','getSalesOrder','updateSalesOrderStatus','cancelSalesOrder','customerId');
+    purchaseCtl = buildModule('purchase','purchaseSupplier','purchaseDate','purchaseStatus','purchaseSubmit','purchaseClear','purchaseAddLine',
+      'createPurchaseOrder','getPurchaseOrders','getPurchaseOrder','updatePurchaseOrderStatus','cancelPurchaseOrder','supplierId');
+    salesCtl.addLine();
+    purchaseCtl.addLine();
+    salesCtl.refreshRegister();
+    purchaseCtl.refreshRegister();
+    document.getElementById('salesRefresh').onclick = function(){ salesCtl.refreshRegister(); };
+    document.getElementById('purchaseRefresh').onclick = function(){ purchaseCtl.refreshRegister(); };
+  })['catch'](function(e){
+    var el = document.getElementById('salesStatus');
+    el.className='status err'; el.textContent='Failed to load masters: '+e;
+  });
+}
+if (document.readyState!=='loading') boot(); else document.addEventListener('DOMContentLoaded', boot);
+</script>
+</body>
+</html>
