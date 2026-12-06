@@ -7,7 +7,6 @@
  */
 
 var SALES_PREFIX = 'SO';
-var SALES_ITEM_PREFIX = 'SOI';
 
 /**
  * createSalesOrder(payload)
@@ -26,7 +25,7 @@ function createSalesOrder(payload) {
   var lock = LockService.getScriptLock();
   try {
      
-    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS))     {
+    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
       return { ok: false, error: 'Server busy, please retry.', code: 'LOCK_BUSY' };
     }
 
@@ -51,12 +50,12 @@ function createSalesOrder(payload) {
     }
 
     var c = v.cleaned;
-    var orderId = generateOrderId_(SALES_PREFIX);
     var now = new Date();
     var orderDate = c.orderDate || todayStr_();
 
     var ordersSheet = getSheet_(SHEETS.SALES_ORDERS);
     var itemsSheet = getSheet_(SHEETS.SALES_ORDER_ITEMS);
+    var orderId = generateOrderId_(SALES_PREFIX, ordersSheet);
 
     var headerRow = appendRecord_(ordersSheet, {
       OrderID: orderId,
@@ -69,17 +68,18 @@ function createSalesOrder(payload) {
     });
 
     try {
-      c.items.forEach(function (it) {
-        appendRecord_(itemsSheet, {
-          OrderItemID: generateOrderItemId_(SALES_ITEM_PREFIX),
+      // One batched write for all lines (a single setValues call).
+      appendRecords_(itemsSheet, c.items.map(function (it, idx) {
+        return {
+          OrderItemID: generateOrderItemId_(orderId, idx + 1),
           OrderID: orderId,
           ItemID: it.itemId,
           Quantity: it.quantity,
           Rate: it.rate,
           LineAmount: it.lineAmount,
           CreatedAt: now
-        });
-      });
+        };
+      }));
     } catch (e) {
       // Compensating action: remove the orphan header row, log, and surface error.
       try { ordersSheet.deleteRow(headerRow); } catch (ignore) {}
@@ -152,15 +152,16 @@ function getSalesOrder(orderId) {
       customerName: cust ? cust.CustomerName : '',
       orderTotal: o.OrderTotal,
       status: o.Status,
-      createdAt: fmtDate_(o.CreatedAt)
+      createdAt: fmtDateTime_(o.CreatedAt)
     },
     items: items,
     history: getStatusHistory_(orderId)
   };
 }
 
-function updateSalesOrderStatus(orderId, newStatus) {
-  return changeOrderStatus_(SHEETS.SALES_ORDERS, MODULE.SALES, orderId, newStatus);
+function updateSalesOrderStatus(payload) {
+  payload = payload || {};
+  return changeOrderStatus_(SHEETS.SALES_ORDERS, MODULE.SALES, payload.orderId, payload.newStatus);
 }
 
 function cancelSalesOrder(orderId) {

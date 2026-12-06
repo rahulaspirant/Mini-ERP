@@ -79,12 +79,12 @@ function validateOrderPayload_(payload, partyIndex, itemIndex) {
     if (isNaN(parsed.getTime())) errors.push('Order date is invalid: ' + orderDate);
   }
 
-  var items = payload.items || [];
-  if (!Array.isArray(items) || items.length === 0) errors.push('At least one item line is required.');
+  var items = Array.isArray(payload.items) ? payload.items : [];
+  if (items.length === 0) errors.push('At least one item line is required.');
 
   var seen = {};
   var cleanedItems = [];
-  (items || []).forEach(function (line, idx) {
+  items.forEach(function (line, idx) {
     var ctx = 'Line ' + (idx + 1) + ': ';
     if (!line || typeof line !== 'object') { errors.push(ctx + 'invalid line.'); return; }
     var itemId = String(line.itemId || '').trim();

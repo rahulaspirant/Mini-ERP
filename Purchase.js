@@ -8,7 +8,6 @@
  */
 
 var PURCHASE_PREFIX = 'PO';
-var PURCHASE_ITEM_PREFIX = 'POI';
 
 /**
  * createPurchaseOrder(payload)
@@ -18,7 +17,7 @@ var PURCHASE_ITEM_PREFIX = 'POI';
 function createPurchaseOrder(payload) {
   var lock = LockService.getScriptLock();
   try {
-    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS, 0)) {
+    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
       return { ok: false, error: 'Server busy, please retry.', code: 'LOCK_BUSY' };
     }
 
@@ -42,12 +41,12 @@ function createPurchaseOrder(payload) {
     }
 
     var c = v.cleaned;
-    var orderId = generateOrderId_(PURCHASE_PREFIX);
     var now = new Date();
     var orderDate = c.orderDate || todayStr_();
 
     var ordersSheet = getSheet_(SHEETS.PURCHASE_ORDERS);
     var itemsSheet = getSheet_(SHEETS.PURCHASE_ORDER_ITEMS);
+    var orderId = generateOrderId_(PURCHASE_PREFIX, ordersSheet);
 
     var headerRow = appendRecord_(ordersSheet, {
       OrderID: orderId,
@@ -60,17 +59,18 @@ function createPurchaseOrder(payload) {
     });
 
     try {
-      c.items.forEach(function (it) {
-        appendRecord_(itemsSheet, {
-          OrderItemID: generateOrderItemId_(PURCHASE_ITEM_PREFIX),
+      // One batched write for all lines (a single setValues call).
+      appendRecords_(itemsSheet, c.items.map(function (it, idx) {
+        return {
+          OrderItemID: generateOrderItemId_(orderId, idx + 1),
           OrderID: orderId,
           ItemID: it.itemId,
           Quantity: it.quantity,
           Rate: it.rate,
           LineAmount: it.lineAmount,
           CreatedAt: now
-        });
-      });
+        };
+      }));
     } catch (e) {
       try { ordersSheet.deleteRow(headerRow); } catch (ignore) {}
       appendAudit_(MODULE.PURCHASE, 'CREATE_FAILED', orderId, {
@@ -142,15 +142,16 @@ function getPurchaseOrder(orderId) {
       supplierName: sup ? sup.SupplierName : '',
       orderTotal: o.OrderTotal,
       status: o.Status,
-      createdAt: fmtDate_(o.CreatedAt)
+      createdAt: fmtDateTime_(o.CreatedAt)
     },
     items: items,
     history: getStatusHistory_(orderId)
   };
 }
 
-function updatePurchaseOrderStatus(orderId, newStatus) {
-  return changeOrderStatus_(SHEETS.PURCHASE_ORDERS, MODULE.PURCHASE, orderId, newStatus);
+function updatePurchaseOrderStatus(payload) {
+  payload = payload || {};
+  return changeOrderStatus_(SHEETS.PURCHASE_ORDERS, MODULE.PURCHASE, payload.orderId, payload.newStatus);
 }
 
 function cancelPurchaseOrder(orderId) {

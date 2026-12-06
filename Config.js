@@ -21,7 +21,8 @@ var CONFIG = {
 
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('Index')
-    .setTitle('Mini ERP - Phase 1');
+    .setTitle('Mini ERP - Phase 1')
+    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
 var SHEETS = {
@@ -73,6 +74,7 @@ function onOpen() {
 function showApp() {
   var html = HtmlService.createHtmlOutputFromFile('Index')
     .setTitle('Mini ERP - Phase 1');
+  html.setWidth(1100).setHeight(720);
   SpreadsheetApp.getUi().showModelessDialog(html, 'Mini ERP - Phase 1');
 }
 
@@ -83,54 +85,78 @@ function getSpreadsheet_() {
 }
 
 /**
- * Idempotent schema initializer.
- *  - Creates any missing sheet with the canonical headers (bold, frozen row 1).
- *  - For existing sheets, only FILLS header cells that are currently empty.
- *    It never overwrites an existing header that differs from SCHEMA, so a real
- *    project with customised headers is not silently renamed.
- * Returns a summary string.
+ * Idempotent schema setup. For each sheet declared in SHEETS:
+ *   - creates the sheet if missing (new sheets get bold, frozen header row)
+ *   - fills header cells ONLY where they are empty; never overwrites a non-empty cell
+ *   - verifies the final headers against SCHEMA and reports mismatches
+ * Never deletes sheets or data.
+ * Returns { ok, created:[sheetNames], warnings:[...] }.
  */
 function setupSchema() {
   var ss = getSpreadsheet_();
-  var existing = {};
-  ss.getSheets().forEach(function (s) { existing[s.getName()] = s; });
-
+  var warnings = [];
   var created = [];
-  var patched = [];
 
-  Object.keys(SCHEMA).forEach(function (name) {
-    var headers = SCHEMA[name];
-    var sheet = existing[name];
+  Object.keys(SHEETS).forEach(function (key) {
+    var sheetName = SHEETS[key];            // e.g. 'SalesOrders'
+    var expected = SCHEMA[sheetName];       // SCHEMA is keyed by sheet NAME
+    if (!expected || !expected.length) return;
+
+    var sheet = ss.getSheetByName(sheetName);
+    var isNew = false;
     if (!sheet) {
-      sheet = ss.insertSheet(name);
-      sheet.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
-      sheet.setFrozenRows(1);
-      created.push(name);
-      return;
+      sheet = ss.insertSheet(sheetName);
+      isNew = true;
+      created.push(sheetName);
+      Logger.log('Created sheet: ' + sheetName);
     }
-    var width = Math.max(headers.length, sheet.getLastColumn() || headers.length);
-    if (width < headers.length) width = headers.length;
+
+    var width = Math.max(sheet.getLastColumn(), expected.length);
     var headerRange = sheet.getRange(1, 1, 1, width);
     var current = headerRange.getValues()[0];
-    var changed = false;
-    for (var i = 0; i < headers.length; i++) {
-      if (current[i] !== headers[i] && !current[i]) {
-        current[i] = headers[i];
-        changed = true;
+
+    var patched = false;
+    for (var i = 0; i < expected.length; i++) {
+      var cell = current[i];
+      var existing = (cell === null || cell === undefined) ? '' : String(cell).trim();
+      if (!existing) {
+        current[i] = expected[i];
+        patched = true;
       }
     }
-    if (changed) {
-      headerRange.setValues([current]).setFontWeight('bold');
-      patched.push(name);
+    if (patched) {
+      headerRange.setValues([current]);
+      Logger.log('Patched missing headers on: ' + sheetName);
     }
-    if (sheet.getFrozenRows() === 0) sheet.setFrozenRows(1);
+    if (isNew) {
+      sheet.getRange(1, 1, 1, expected.length).setFontWeight('bold');
+      sheet.setFrozenRows(1);
+    }
+
+    for (var j = 0; j < expected.length; j++) {
+      var actual = String(current[j] || '').trim();
+      if (actual && actual !== expected[j]) {
+        warnings.push({ sheet: sheetName, column: j + 1, expected: expected[j], actual: actual });
+      }
+    }
   });
 
-  return 'Schema ready. Created: [' + (created.join(', ') || 'none') +
-    '] Header-patched: [' + (patched.join(', ') || 'none') + ']';
+  if (warnings.length) {
+    Logger.log('SCHEMA MISMATCH WARNINGS:');
+    warnings.forEach(function (w) {
+      Logger.log('  ' + w.sheet + ' col ' + w.column + ': expected "' + w.expected + '", found "' + w.actual + '"');
+    });
+  } else {
+    Logger.log('Schema verification: all headers match expected.');
+  }
+
+  // Visible feedback when run from the spreadsheet menu (harmless if unavailable).
+  try {
+    ss.toast(created.length + ' sheet(s) created, ' + warnings.length + ' header warning(s). See Logs.', 'Mini ERP', 6);
+  } catch (e) { /* ignore */ }
+
+  return { ok: true, created: created, warnings: warnings };
 }
-
-
 
 /**
  * READ-ONLY diagnostic.

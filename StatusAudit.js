@@ -50,7 +50,7 @@ function getStatusHistory_(recordId) {
     .filter(function (r) { return String(r.RecordID) === String(recordId); })
     .map(function (r) {
       return {
-        timestamp: fmtDate_(r.Timestamp),
+        timestamp: fmtDateTime_(r.Timestamp),
         user: r.User,
         module: r.Module,
         action: r.Action,
@@ -70,7 +70,7 @@ function getStatusHistory_(recordId) {
 function changeOrderStatus_(ordersSheetName, module, orderId, newStatus) {
   var lock = LockService.getScriptLock();
   try {
-    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS, 0)) {
+    if (!lock.tryLock(CONFIG.LOCK_TIMEOUT_MS)) {
       return { ok: false, error: 'Server busy, please retry.', code: 'LOCK_BUSY' };
     }
     var sheet = getSheet_(ordersSheetName);

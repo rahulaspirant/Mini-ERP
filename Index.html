@@ -54,6 +54,8 @@
   .status{margin:8px 0;padding:8px 11px;border-radius:6px;display:none}
   .status.err{background:#fed7d7;color:#9b2c2c;display:block}
   .status.ok{background:#f0fff4;color:#2f855a;display:block}
+  .status.info{background:#ebf8ff;color:#2b6cb0;display:block}
+  a.view{color:var(--brand);cursor:pointer;text-decoration:underline}
   .muted{color:var(--muted);font-size:13px}
   .modal{position:fixed;inset:0;background:rgba(31,41,51,.55);display:none;align-items:flex-start;
     justify-content:center;padding:18px;z-index:20;overflow:auto}
@@ -83,7 +85,7 @@
 <div class="wrap">
 
   <!-- ============ SALES ============ -->
-  <section id="sales">
+  <section id="sales" class="module">
     <div class="card">
       <h2>New Sales Order</h2>
       <div id="salesStatus" class="status"></div>
@@ -134,7 +136,7 @@
   </section>
 
   <!-- ============ PURCHASE ============ -->
-  <section id="purchase" class="hidden">
+  <section id="purchase" class="module hidden">
     <div class="card">
       <h2>New Purchase Order</h2>
       <div id="purchaseStatus" class="status"></div>
@@ -198,10 +200,8 @@
 /* ===== google.script.run promise wrapper + contract ===== */
 function run(fnName, args){
   return new Promise(function(resolve, reject){
-    google.script.run
-      .withSuccessHandler(resolve)
-      .withFailureHandler(reject)
-      [fnName](args);
+    var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
+    if (args === undefined) r[fnName](); else r[fnName](args);
   });
 }
 /* NOTE on the contract: every server function below takes a SINGLE argument
@@ -232,6 +232,19 @@ function uuid(){
   catch(e){ return 'rid-'+Date.now()+'-'+Math.floor(Math.random()*1e6); }
 }
 
+/* ===== helpers ===== */
+function esc(s){ s = (s===null||s===undefined)?'':String(s); return s.replace(/[&<>"']/g,function(c){
+  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function num(v){ v = Number(v); return isFinite(v)?v:0; }
+/* todayStr returns a local-time yyyy-MM-dd string. Avoids valueAsDate, which is
+   UTC-based and shows yesterday/tomorrow for users near UTC midnight. */
+function todayStr(){
+  var d = new Date();
+  var m = String(d.getMonth()+1).padStart(2,'0');
+  var day = String(d.getDate()).padStart(2,'0');
+  return d.getFullYear() + '-' + m + '-' + day;
+}
+
 /* ===== masters ===== */
 function loadMasters(){
   return Promise.all([run('getActiveCustomers'), run('getActiveSuppliers'), run('getActiveItems')])
@@ -255,8 +268,7 @@ function setupTabs(){
     t.onclick = function(){
       document.querySelectorAll('.tab').forEach(function(x){ x.classList.remove('active'); });
       t.classList.add('active');
-      document.getElementById('sales').classList.add('hidden');
-      document.getElementById('purchase').classList.add('hidden');
+      document.querySelectorAll('section.module').forEach(function(sec){ sec.classList.add('hidden'); });
       document.getElementById(t.getAttribute('data-tab')).classList.remove('hidden');
     };
   });
@@ -267,7 +279,7 @@ function buildLineEditor(prefix){
   var tbody = document.querySelector('#'+prefix+'LinesTable tbody');
   var totalEl = document.getElementById(prefix+'Total');
   function itemOptions(){
-    return STATE.items.map(function(i){
+    return '<option value="">- select -</option>' + STATE.items.map(function(i){
       return '<option value="'+esc(i.itemId)+'" data-rate="'+num(i.defaultRate)+'">'+
         esc(i.itemName)+(i.unit?' ('+esc(i.unit)+')':'')+'</option>';
     }).join('');
@@ -290,7 +302,9 @@ function buildLineEditor(prefix){
     tr.querySelector('.li-qty').oninput = function(){ recompute(tr); };
     tr.querySelector('.li-rate').oninput = function(){ recompute(tr); };
     tr.querySelector('.li-rm').onclick = function(){ tr.remove(); recomputeTotal(); };
-    if (STATE.items[0]) { itemSel.value = STATE.items[0].itemId; itemSel.onchange(); }
+    // Do NOT auto-select the first item — leave the dropdown at its
+    // "- select -" placeholder so the row starts truly empty. The user
+    // picks an item, which fires onchange() and populates the rate.
     recomputeTotal();
   }
   function recompute(tr){
@@ -330,33 +344,35 @@ function buildModule(prefix, partySelId, dateId, statusId, submitId, clearId, ad
   var requestId = uuid();            // tied to the current form; reused on retry
   var busy = false;
   document.getElementById(addLineId).onclick = editor.addLine;
-  document.getElementById(dateId).valueAsDate = new Date();
+  document.getElementById(dateId).value = todayStr();   // local-time, not valueAsDate
 
-  /* setStatus now auto-fades ok/err messages after 4 seconds so the success
+  /* setStatus auto-fades ok/err messages after 4 seconds so the success
      toast is visible long enough to read, then disappears on its own. */
   function setStatus(cls, msg){
     var el = document.getElementById(statusId);
     el.className = 'status ' + cls;
-    el.textContent = msg;
+    el.textContent = msg || '';
     clearTimeout(el._t);
     if (cls === 'ok' || cls === 'err') {
       el._t = setTimeout(function(){ el.className = 'status'; el.textContent = ''; }, 4000);
     }
   }
 
-  /* clearForm no longer auto-adds a default line and no longer wipes the
-     status message — the caller controls the message so the green success
-     toast stays visible after reset. Total is reset explicitly to 0.00. */
+  /* clearForm resets scalars + empties lines, then re-adds ONE default line
+     so post-submit UX matches first-load UX (which also pre-adds one line).
+     Does NOT call setStatus('') — the caller controls the status message so
+     the success toast stays visible after reset. */
   function clearForm(){
     document.getElementById(partySelId).value = '';
-    document.getElementById(dateId).valueAsDate = new Date();
-    editor.clearLines();                 // truly empty lines table — no default row
+    document.getElementById(dateId).value = todayStr();
+    editor.clearLines();
+    editor.addLine();                 // back in — matches first-load UX
     document.getElementById(prefix+'Total').textContent = '0.00';
-    requestId = uuid();                  // fresh id for the next order
+    requestId = uuid();               // fresh id for the next order
   }
   document.getElementById(clearId).onclick = function(){
     clearForm();
-    setStatus('');                       // manual Clear button hides any message
+    setStatus('');                    // manual Clear button hides any message
   };
 
   document.getElementById(submitId).onclick = function(){
@@ -367,13 +383,12 @@ function buildModule(prefix, partySelId, dateId, statusId, submitId, clearId, ad
     if (!partyId) { setStatus('err','Please select a '+(partyKey==='customerId'?'customer':'supplier')+'.'); busy=false; return; }
     if (!items.length) { setStatus('err','Add at least one item line.'); busy=false; return; }
     var payload = { requestId:requestId, partyId:partyId, orderDate:orderDate, items:items };
-    setStatus('','Submitting...');
+    setStatus('info','Submitting...');
     run(createFn, payload).then(function(r){
       busy = false;
       if (r && r.ok){
         /* Order matters: reset form FIRST, then refresh register, THEN show
-           the success message — otherwise clearForm's old setStatus('') call
-           would wipe the toast before the user ever sees it. */
+           the success message — so the toast stays visible after reset. */
         clearForm();
         refreshRegister();
         setStatus('ok', (r.duplicate ? 'Duplicate request - returned existing order ' : 'Created order ') +
@@ -471,34 +486,31 @@ function buildModule(prefix, partySelId, dateId, statusId, submitId, clearId, ad
   return { refreshRegister:refreshRegister, addLine:editor.addLine };
 }
 
-/* ===== helpers ===== */
-function esc(s){ s = (s===null||s===undefined)?'':String(s); return s.replace(/[&<>"']/g,function(c){
-  return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
-function num(v){ v = Number(v); return isFinite(v)?v:0; }
-
 /* ===== boot ===== */
 document.getElementById('modalClose').onclick = function(){ document.getElementById('modal').classList.remove('open'); };
 document.getElementById('modal').onclick = function(e){ if (e.target===this) this.classList.remove('open'); };
 
 var salesCtl, purchaseCtl;
-function boot(){
-  setupTabs();
-  loadMasters().then(function(){
-    salesCtl = buildModule('sales','salesCustomer','salesDate','salesStatus','salesSubmit','salesClear','salesAddLine',
-      'createSalesOrder','getSalesOrders','getSalesOrder','updateSalesOrderStatus','cancelSalesOrder','customerId');
-    purchaseCtl = buildModule('purchase','purchaseSupplier','purchaseDate','purchaseStatus','purchaseSubmit','purchaseClear','purchaseAddLine',
-      'createPurchaseOrder','getPurchaseOrders','getPurchaseOrder','updatePurchaseOrderStatus','cancelPurchaseOrder','supplierId');
-    salesCtl.addLine();
-    purchaseCtl.addLine();
-    salesCtl.refreshRegister();
-    purchaseCtl.refreshRegister();
-    document.getElementById('salesRefresh').onclick = function(){ salesCtl.refreshRegister(); };
-    document.getElementById('purchaseRefresh').onclick = function(){ purchaseCtl.refreshRegister(); };
-  })['catch'](function(e){
-    var el = document.getElementById('salesStatus');
-    el.className='status err'; el.textContent='Failed to load masters: '+e;
-  });
-}
+  function boot(){
+    setupTabs();
+    loadMasters().then(function(){
+      salesCtl = buildModule('sales','salesCustomer','salesDate','salesStatus','salesSubmit','salesClear','salesAddLine',
+        'createSalesOrder','getSalesOrders','getSalesOrder','updateSalesOrderStatus','cancelSalesOrder','customerId');
+      purchaseCtl = buildModule('purchase','purchaseSupplier','purchaseDate','purchaseStatus','purchaseSubmit','purchaseClear','purchaseAddLine',
+        'createPurchaseOrder','getPurchaseOrders','getPurchaseOrder','updatePurchaseOrderStatus','cancelPurchaseOrder','supplierId');
+      
+      salesCtl.addLine();
+      purchaseCtl.addLine();
+      
+      salesCtl.refreshRegister();
+      purchaseCtl.refreshRegister();
+      document.getElementById('salesRefresh').onclick = function(){ salesCtl.refreshRegister(); };
+      document.getElementById('purchaseRefresh').onclick = function(){ purchaseCtl.refreshRegister(); };
+    })['catch'](function(e){
+      var el = document.getElementById('salesStatus');
+      el.className='status err'; el.textContent='Failed to load masters: '+e;
+    });
+  }
 if (document.readyState!=='loading') boot(); else document.addEventListener('DOMContentLoaded', boot);
 </script>
 </body>
