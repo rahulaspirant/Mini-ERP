@@ -63,11 +63,12 @@ var SCHEMA = {
 
 /** Spreadsheet menu entry point. */
 function onOpen() {
-  SpreadsheetApp.getUi()
+  var menu = SpreadsheetApp.getUi()
     .createMenu('Mini ERP')
     .addItem('Open Mini ERP', 'showApp')
-    .addItem('Initialize / Repair Schema', 'setupSchema')
-    .addToUi();
+    .addItem('Initialize / Repair Schema', 'setupSchema');
+  addDebugMenu_(menu);   // Debug.js
+  menu.addToUi();
 }
 
 /** Shows the single-page frontend. Modeless so the user can still see the sheet. */

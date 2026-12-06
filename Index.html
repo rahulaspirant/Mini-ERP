@@ -201,7 +201,10 @@
 function run(fnName, args){
   return new Promise(function(resolve, reject){
     var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
-    if (args === undefined) r[fnName](); else r[fnName](args);
+    /* Every call goes through the server gateway api(fnName, args) in Debug.js:
+       it times, logs and trace-tags each call. New server functions must be
+       added to API_ALLOWED there. */
+    if (args === undefined) r.api(fnName); else r.api(fnName, args);
   });
 }
 /* NOTE on the contract: every server function below takes a SINGLE argument
